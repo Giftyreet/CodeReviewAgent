@@ -1,23 +1,16 @@
 from fastapi import FastAPI
-from dotenv import load_dotenv
-import google.generativeai as genai
-import os
 from fastapi.middleware.cors import CORSMiddleware
-
-load_dotenv()
-
-genai.configure(
-    api_key=os.getenv("GEMINI_API_KEY")
-)
-
-model = genai.GenerativeModel("gemini-2.5-flash")
+from pydantic import BaseModel
+from graph.workflow import graph
+from services.aggregator import run_review_pipeline
+from services.gemini_service import call_gemini
 
 app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -29,10 +22,31 @@ def home():
 @app.get("/test-gemini")
 def test_gemini():
 
-    response = model.generate_content(
+    response = call_gemini(
         "Say hello to my Code Review Project"
     )
 
     return {
-        "response": response.text
+        "response": response
     }
+
+class ReviewRequest(BaseModel):
+    language: str
+    code: str
+
+@app.post("/review")
+def review_code(request: ReviewRequest):
+
+    result = graph.invoke({
+        "language": request.language,
+        "code": request.code,
+        "selected_tools": [],
+        "tool_results": {},
+        "final_report": {}
+    })
+
+    return result
+
+@app.options("/review")
+def review_options():
+    return {"message": "options works"}
